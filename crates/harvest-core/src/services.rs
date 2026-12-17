@@ -599,11 +599,12 @@ pub async fn install_service(service_id: String, version: String, progress: Prog
             .map_err(|e| format!("Failed to read zip entry: {}", e))?;
 
         // Remove the top-level directory from the path
-        let file_path = file.name();
+        let file_path = file.name()
+            .map_err(|e| format!("Failed to read zip entry name: {}", e))?;
         let stripped_path = if let Some(pos) = file_path.find('/') {
             &file_path[pos + 1..]
         } else {
-            file_path
+            file_path.as_ref()
         };
 
         if stripped_path.is_empty() {
@@ -612,7 +613,7 @@ pub async fn install_service(service_id: String, version: String, progress: Prog
 
         let outpath = install_dir.join(stripped_path);
 
-        if file.name().ends_with('/') {
+        if file_path.ends_with('/') {
             fs::create_dir_all(&outpath).ok();
         } else {
             if let Some(parent) = outpath.parent() {

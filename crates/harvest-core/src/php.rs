@@ -351,9 +351,11 @@ pub async fn install_php_version(version: String, progress: ProgressSink) -> Res
         let mut file = archive.by_index(i)
             .map_err(|e| format!("Failed to read zip entry: {}", e))?;
 
-        let outpath = target_dir.join(file.name());
+        let name = file.name()
+            .map_err(|e| format!("Failed to read zip entry name: {}", e))?;
+        let outpath = target_dir.join(name.as_ref());
 
-        if file.name().ends_with('/') {
+        if name.ends_with('/') {
             fs::create_dir_all(&outpath).ok();
         } else {
             if let Some(parent) = outpath.parent() {
