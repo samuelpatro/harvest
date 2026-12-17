@@ -36,12 +36,14 @@ thread_local! {
 }
 
 pub fn setup(main: AnyWindowHandle, app: Entity<HarvestApp>, store: Entity<Store>, cx: &mut App) {
-    let tray = TrayIconBuilder::new()
+    let builder = TrayIconBuilder::new()
         .with_tooltip("Harvest")
-        .with_icon(tray_image(false))
-        .with_icon_as_template(cfg!(target_os = "macos"))
-        .with_menu_on_left_click(false)
-        .build();
+        .with_menu_on_left_click(false);
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_icon_templated(tray_image(false));
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.with_icon(tray_image(false));
+    let tray = builder.build();
     let tray = match tray {
         Ok(t) => t,
         Err(e) => {
@@ -310,11 +312,10 @@ fn show_status(store: &Entity<Store>, cx: &App) {
     TRAY.with(|t| {
         let Some(tray) = t.borrow().as_ref().cloned() else { return };
         let icon = tray_image(running > 0);
-        let _ = if cfg!(target_os = "macos") {
-            tray.set_icon_with_as_template(Some(icon), true)
-        } else {
-            tray.set_icon(Some(icon))
-        };
+        #[cfg(target_os = "macos")]
+        let _ = tray.set_icon_templated(Some(icon));
+        #[cfg(not(target_os = "macos"))]
+        let _ = tray.set_icon(Some(icon));
         let _ = tray.set_tooltip(Some(tooltip));
     });
 }
