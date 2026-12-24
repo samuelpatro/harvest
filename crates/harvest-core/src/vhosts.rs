@@ -124,10 +124,12 @@ fn nginx_config_exists(site_name: &str, paths: &HarvestPaths) -> bool {
 
 /// Check if a domain entry exists in the hosts file content
 pub fn check_hosts_entry_in_content(content: &str, domain: &str) -> bool {
-    content.lines().any(|line| {
-        let line = line.trim();
-        !line.starts_with('#') && line.contains(domain)
-    })
+    content.lines().any(|line| line_hosts(line).any(|host| host.eq_ignore_ascii_case(domain)))
+}
+
+fn line_hosts(line: &str) -> impl Iterator<Item = &str> {
+    let entry = line.split('#').next().unwrap_or("");
+    entry.split_whitespace().skip(1)
 }
 
 /// Generate a hosts file entry for a domain
@@ -139,24 +141,28 @@ pub fn generate_hosts_entry(domain: &str) -> String {
 pub fn filter_hosts_content(content: &str, domain: &str) -> String {
     content
         .lines()
-        .filter(|line| {
-            let trimmed = line.trim();
-            trimmed.is_empty() || trimmed.starts_with('#') || !trimmed.contains(domain)
+        .filter_map(|line| {
+            if !line_hosts(line).any(|host| host.eq_ignore_ascii_case(domain)) {
+                return Some(line.to_string());
+            }
+            let remaining: Vec<&str> =
+                line_hosts(line).filter(|host| !host.eq_ignore_ascii_case(domain)).collect();
+            if remaining.is_empty() {
+                return None;
+            }
+            let ip = line.split_whitespace().next().unwrap_or("");
+            let comment = line.find('#').map(|i| format!(" {}", &line[i..])).unwrap_or_default();
+            Some(format!("{} {}{}", ip, remaining.join(" "), comment))
         })
-        .collect::<Vec<&str>>()
+        .collect::<Vec<String>>()
         .join("\n")
 }
 
 fn hosts_entry_exists(domain: &str) -> bool {
     let hosts_path = get_hosts_file_path();
-    if let Ok(content) = fs::read_to_string(hosts_path) {
-        content.lines().any(|line| {
-            let line = line.trim();
-            !line.starts_with('#') && line.contains(domain)
-        })
-    } else {
-        false
-    }
+    fs::read_to_string(hosts_path)
+        .map(|content| check_hosts_entry_in_content(&content, domain))
+        .unwrap_or(false)
 }
 
 pub fn get_vhost_status(site_name: String) -> VhostStatus {
@@ -290,16 +296,7 @@ fn remove_hosts_entry(domain: &str) -> Result<(), String> {
     let content = fs::read_to_string(hosts_path)
         .map_err(|e| format!("Failed to read hosts file: {}", e))?;
 
-    // Filter out the domain line
-    let new_content: Vec<&str> = content
-        .lines()
-        .filter(|line| {
-            let trimmed = line.trim();
-            trimmed.is_empty() || trimmed.starts_with('#') || !trimmed.contains(domain)
-        })
-        .collect();
-
-    let new_content = new_content.join("\n");
+    let new_content = filter_hosts_content(&content, domain);
 
     #[cfg(target_os = "windows")]
     {

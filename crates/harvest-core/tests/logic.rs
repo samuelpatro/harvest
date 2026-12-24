@@ -167,3 +167,21 @@ fn default_harvest_home_is_platform_appropriate() {
     #[cfg(target_os = "windows")]
     assert!(home.contains("harvest"));
 }
+
+#[test]
+fn hosts_helpers_match_whole_hostnames_only() {
+    let hosts = "127.0.0.1 myapp.test\n127.0.0.1 app.test.local";
+    assert!(!vhosts::check_hosts_entry_in_content(hosts, "app.test"));
+    assert_eq!(vhosts::filter_hosts_content(hosts, "app.test"), hosts);
+
+    assert!(vhosts::check_hosts_entry_in_content("127.0.0.1 App.Test", "app.test"));
+    assert!(!vhosts::check_hosts_entry_in_content("127.0.0.1 other.test # app.test", "app.test"));
+}
+
+#[test]
+fn filter_hosts_keeps_other_names_on_a_shared_line() {
+    assert_eq!(
+        vhosts::filter_hosts_content("127.0.0.1 app.test api.test # local", "app.test"),
+        "127.0.0.1 api.test # local"
+    );
+}
